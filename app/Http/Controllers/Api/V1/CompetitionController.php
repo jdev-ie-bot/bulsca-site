@@ -28,8 +28,14 @@ class CompetitionController extends Controller
     public function index(Request $request): array
     {
         $query = Competition::with('hostUni', 'getInfo')->orderByDesc('when')->orderByDesc('id');
-        $request->validate(['q' => 'sometimes|nullable|string|max:200']);
+        $request->validate(['q' => 'sometimes|nullable|string|max:200', 'recent_results' => 'sometimes|boolean']);
         if ($request->filled('q')) $query->whereHas('hostUni', fn ($q) => $q->where('name', 'like', '%'.$request->string('q').'%'));
+        if ($request->boolean('recent_results')) {
+            $now = now()->utc();
+            $query->whereBetween('when', [$now->copy()->subDays(7), $now])
+                ->where(fn ($q) => $q->whereNotNull('results_resource')
+                    ->orWhereIn('results_type', ['LINK', 'RESOURCE']));
+        }
         return Content::collection($request, $query, $this->entry(...), search: null);
     }
 
@@ -50,6 +56,12 @@ class CompetitionController extends Controller
                 if ($info->$field) $sections[] = Content::section($label, $info->$field);
             }
             $details = [];
+            foreach (['general_league_event' => 'League event', 'general_official_headref' => 'Head Ref', 'general_official_dryserc' => 'Dry SERC Writer', 'general_official_wetserc' => 'Wet SERC Writer'] as $field => $label) {
+                if ($info->$field !== null && $info->$field !== '') $details[] = $label.': '.$info->$field;
+            }
+            foreach (['general_fak_full' => 'Full first-aid kit', 'general_fak_travel' => 'Travel first-aid kit'] as $field => $label) {
+                if ($info->$field !== null && $info->$field !== '') $details[] = $label.': '.($info->$field ? 'Yes' : 'No');
+            }
             foreach (['teams_cost' => 'Team cost', 'teams_limit' => 'Team limit', 'pool_location' => 'Pool', 'pool_length' => 'Pool length', 'pool_lanes' => 'Lanes', 'registration_location' => 'Registration', 'food_cost' => 'Food cost', 'social_location' => 'Social venue', 'social_cost' => 'Social cost', 'accom_location' => 'Accommodation', 'accom_cost' => 'Accommodation cost', 'contact_organiser_name' => 'Organiser', 'contact_organiser_email' => 'Organiser email', 'contact_emergency_name' => 'Emergency contact', 'contact_emergency_email' => 'Emergency email'] as $field => $label) {
                 if ($info->$field !== null && $info->$field !== '') $details[] = $label.': '.$info->$field;
             }

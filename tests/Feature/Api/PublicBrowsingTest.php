@@ -34,6 +34,28 @@ class PublicBrowsingTest extends TestCase
         $this->getJson('/api/v1/clubs/bad')->assertNotFound();
     }
 
+    public function test_retained_competition_details_and_recent_results(): void
+    {
+        $comp = $this->data['comp'];
+        CompetitionInfo::where('competition', $comp->id)->update([
+            'general_league_event' => 'Medley relay',
+            'general_official_headref' => 'Example Official',
+            'general_fak_full' => true,
+            'general_fak_travel' => false,
+        ]);
+        $this->getJson('/api/v1/competitions/'.$comp->id)->assertOk()
+            ->assertSee('League event: Medley relay')
+            ->assertSee('Head Ref: Example Official')
+            ->assertSee('Full first-aid kit: Yes')
+            ->assertSee('Travel first-aid kit: No');
+        $this->getJson('/api/v1/competitions?recent_results=1')->assertOk()->assertJsonCount(0, 'data');
+        $this->travelTo($comp->when->copy()->addDay());
+        $this->getJson('/api/v1/competitions?recent_results=1')->assertOk()
+            ->assertJsonPath('data.0.id', $comp->id);
+        $this->travelTo($comp->when->copy()->addDays(8));
+        $this->getJson('/api/v1/competitions?recent_results=1')->assertOk()->assertJsonCount(0, 'data');
+    }
+
     public function test_committee_archives_member_scope_roles_and_sanitized_biography(): void
     {
         $this->getJson('/api/v1/committees')->assertOk()->assertJsonCount(2, 'data');
@@ -143,6 +165,9 @@ class PublicBrowsingTest extends TestCase
     {
         $this->getJson('/api/v1/sercs?tag=Pool')->assertOk()->assertJsonCount(1, 'data');
         $this->getJson('/api/v1/sercs?tag=unknown')->assertOk()->assertJsonCount(0, 'data');
+        $this->getJson('/api/v1/sercs?tag_names[]=Pool&tag_names[]=unknown')->assertOk()->assertJsonCount(1, 'data');
+        $this->getJson('/api/v1/sercs?tag_names[]=unknown')->assertOk()->assertJsonCount(0, 'data');
+        $this->getJson('/api/v1/sercs?tag_names=Pool')->assertUnprocessable();
         $this->getJson('/api/v1/sercs?tags='.$this->data['serc']->tags()->first()->id)->assertOk()->assertJsonCount(1, 'data');
         $this->getJson('/api/v1/sercs?tags=999999')->assertOk()->assertJsonCount(0, 'data');
         $this->getJson('/api/v1/sercs?tags=bad')->assertUnprocessable();

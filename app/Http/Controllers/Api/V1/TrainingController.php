@@ -23,9 +23,14 @@ class TrainingController extends Controller
 
     private function tag(Request $request, $query): void
     {
-        $request->validate(['tags' => ['sometimes', 'nullable', 'string', 'max:200', 'regex:/^\d+(,\d+){0,29}$/']]);
+        $request->validate([
+            'tags' => ['sometimes', 'nullable', 'string', 'max:200', 'regex:/^\d+(,\d+){0,29}$/'],
+            'tag_names' => 'sometimes|array|max:30',
+            'tag_names.*' => 'required|string|max:200',
+        ]);
         if ($request->filled('tag')) $query->whereHas('tags', fn ($q) => $q->where('name', $request->string('tag')));
         if ($request->filled('tags')) $query->whereHas('tags', fn ($q) => $q->whereIn('serc_tags.id', explode(',', $request->input('tags'))));
+        if ($request->filled('tag_names')) $query->whereHas('tags', fn ($q) => $q->whereIn('serc_tags.name', array_values($request->input('tag_names'))));
     }
 
     public function sercs(Request $request): array
